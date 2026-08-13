@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
+<meta name="referrer" content="no-referrer">
+<title>Home</title>
+<link rel="icon" id="favicon" href="assets/media/favicon/default.png">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+
+<!-- Loading screen -->
+<div id="loader">
+  <div class="loader-inner">
+    <div class="loader-logo">UBG <span>ULTRA</span></div>
+    <div class="loader-bar"><div class="loader-fill" id="loaderFill"></div></div>
+    <div class="loader-tip" id="loaderTip">Booting up…</div>
+  </div>
+</div>
+
+<!-- Password gate -->
+<div id="gate" class="hidden">
+  <div class="gate-card">
+    <div class="gate-logo">UBG <span>ULTRA</span></div>
+    <p class="gate-sub">Enter the access key to continue</p>
+    <input type="password" id="gateInput" placeholder="Access key" autocomplete="off">
+    <button id="gateBtn" class="btn primary">Unlock</button>
+    <p class="gate-err" id="gateErr"></p>
+  </div>
+</div>
+
+<!-- Main app -->
+<div id="app" class="hidden">
+  <canvas id="particles"></canvas>
+
+  <nav class="topbar">
+    <div class="brand" data-nav="games">UBG <span>ULTRA</span></div>
+    <div class="nav-links">
+      <button class="nav-btn active" data-nav="games">Games</button>
+      <button class="nav-btn" data-nav="online">Online</button>
+      <button class="nav-btn" data-nav="proxy">Proxy</button>
+      <button class="nav-btn" data-nav="settings">Settings</button>
+      <button class="nav-btn" data-nav="account">Account</button>
+    </div>
+    <div class="nav-right">
+      <span id="userChip" class="user-chip">Guest</span>
+      <button id="panicBtn" class="btn danger small" title="Panic (or press your panic key)">Panic</button>
+    </div>
+  </nav>
+
+  <!-- Games -->
+  <section id="page-games" class="page active">
+    <div class="page-head">
+      <h1>Games <span class="count" id="gameCount"></span></h1>
+      <input type="search" id="searchBox" placeholder="Search games…">
+    </div>
+    <div class="chips" id="catChips"></div>
+    <div class="grid" id="gameGrid"></div>
+  </section>
+
+  <!-- Online -->
+  <section id="page-online" class="page">
+    <div class="page-head"><h1>Online &amp; Multiplayer</h1></div>
+    <p class="muted">Games with online play, .io servers, or 2-player modes.</p>
+    <div class="grid" id="onlineGrid"></div>
+  </section>
+
+  <!-- Proxy -->
+  <section id="page-proxy" class="page">
+    <div class="page-head"><h1>Proxy Launcher</h1></div>
+    <div class="proxy-card">
+      <p class="muted">Opens any site inside a cloaked <code>about:blank</code> window so nothing shows in your history or tab bar. For a full VPN/web-proxy (Ultraviolet/Interstellar style) a backend server is required — ask to deploy one.</p>
+      <div class="proxy-row">
+        <input type="text" id="proxyUrl" placeholder="https://example.com or search terms">
+        <button id="proxyGo" class="btn primary">Launch Cloaked</button>
+      </div>
+      <div class="proxy-quick">
+        <button class="btn ghost" data-q="https://www.google.com">Google</button>
+        <button class="btn ghost" data-q="https://www.youtube.com">YouTube</button>
+        <button class="btn ghost" data-q="https://discord.com/app">Discord</button>
+        <button class="btn ghost" data-q="https://www.tiktok.com">TikTok</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Settings -->
+  <section id="page-settings" class="page">
+    <div class="page-head"><h1>Settings</h1></div>
+    <div class="settings-grid">
+      <div class="card">
+        <h2>Tab Cloak</h2>
+        <p class="muted">Disguise this tab's title and icon.</p>
+        <select id="cloakSelect">
+          <option value="none">None (Home)</option>
+          <option value="gdocs">Google Docs</option>
+          <option value="gclassroom">Google Classroom</option>
+          <option value="gdrive">Google Drive</option>
+          <option value="gmail">Gmail</option>
+          <option value="wikipedia">Wikipedia</option>
+        </select>
+        <label class="row"><input type="checkbox" id="abCloak"> Always open games in about:blank</label>
+      </div>
+      <div class="card">
+        <h2>Panic Key</h2>
+        <p class="muted">Press this key anywhere to instantly jump to a safe site.</p>
+        <div class="row">
+          <input type="text" id="panicKey" maxlength="1" placeholder="`">
+          <input type="text" id="panicSite" placeholder="https://classroom.google.com">
+        </div>
+      </div>
+      <div class="card">
+        <h2>Theme</h2>
+        <div class="theme-swatches" id="themeSwatches"></div>
+        <label class="row"><input type="checkbox" id="particlesToggle" checked> Animated background</label>
+      </div>
+      <div class="card">
+        <h2>Access Key</h2>
+        <p class="muted">The site key is stored only as a SHA-256 hash — it can't be read from the source or found on Google. Change it here (applies on this device).</p>
+        <div class="row">
+          <input type="password" id="newKey" placeholder="New access key">
+          <button id="saveKey" class="btn primary small">Update</button>
+        </div>
+        <p class="muted" id="keyMsg"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Account -->
+  <section id="page-account" class="page">
+    <div class="page-head"><h1>Account</h1></div>
+    <div id="authBox" class="card narrow">
+      <h2>Sign in / Register</h2>
+      <p class="muted">Accounts live on this device. Passwords are salted &amp; hashed. Your favorites and game saves follow your account.</p>
+      <input type="text" id="accUser" placeholder="Username" autocomplete="off">
+      <input type="password" id="accPass" placeholder="Password" autocomplete="off">
+      <div class="row">
+        <button id="loginBtn" class="btn primary">Sign in</button>
+        <button id="registerBtn" class="btn ghost">Register</button>
+      </div>
+      <p class="gate-err" id="accErr"></p>
+    </div>
+    <div id="profileBox" class="card narrow hidden">
+      <h2 id="profileName"></h2>
+      <p class="muted"><span id="favCount">0</span> favorites · <span id="recentCount">0</span> recently played</p>
+      <div class="row">
+        <button id="exportBtn" class="btn ghost">Export saves</button>
+        <button id="importBtn" class="btn ghost">Import saves</button>
+        <button id="logoutBtn" class="btn danger">Sign out</button>
+      </div>
+      <input type="file" id="importFile" accept=".json" class="hidden">
+      <h2 style="margin-top:18px">Favorites</h2>
+      <div class="grid" id="favGrid"></div>
+    </div>
+  </section>
+</div>
+
+<!-- Game player overlay -->
+<div id="player" class="hidden">
+  <div class="player-bar">
+    <button id="playerBack" class="btn ghost small">← Back</button>
+    <span id="playerTitle"></span>
+    <div>
+      <button id="playerFav" class="btn ghost small">☆ Favorite</button>
+      <button id="playerAB" class="btn ghost small">Open in about:blank</button>
+      <button id="playerFull" class="btn primary small">Fullscreen</button>
+    </div>
+  </div>
+  <iframe id="playerFrame" allowfullscreen referrerpolicy="no-referrer"></iframe>
+</div>
+
+<script src="assets/js/app.js"></script>
+</body>
+</html>
