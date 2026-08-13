@@ -2,6 +2,9 @@
 (() => {
 "use strict";
 
+const BASE = window.UBG_BASE || "";
+const res = (p) => (/^(https?:|data:|about:)/i.test(p) ? p : BASE + p);
+
 const GATE_SALT = "ubgultra:";
 /* SHA-256 of GATE_SALT + default key ("ultra-2026"). Only the hash ships, so the
    key itself is never present in source and can't be indexed by search engines. */
@@ -16,7 +19,10 @@ const LS = {
   particles: "ubg.particles",
   users: "ubg.users",
   session: "ubg.session",
-  guest: "ubg.saves.guest"
+  guest: "ubg.saves.guest",
+  proxyBackend: "ubg.proxyBackend",
+  loaderText: "ubg.loaderText",
+  loaderTips: "ubg.loaderTips"
 };
 const CLOAKS = {
   none:        { title: "Home", icon: "assets/media/favicon/default.png" },
@@ -72,7 +78,9 @@ let saves = { favorites: [], recents: {} };
 /* ---------------- loading screen ---------------- */
 function runLoader() {
   const fill = $("#loaderFill"), tip = $("#loaderTip");
-  tip.textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
+  const custom = store.get(LS.loaderText, "");
+  if (custom) $(".loader-logo").textContent = custom;
+  tip.textContent = store.get(LS.loaderTips, true) ? TIPS[Math.floor(Math.random() * TIPS.length)] : "";
   let pct = 0;
   const timer = setInterval(() => {
     pct = Math.min(96, pct + 3 + Math.random() * 9);
@@ -95,17 +103,34 @@ function showGate() {
   $("#gate").classList.remove("hidden");
   $("#gateInput").focus();
 }
+const GATE_MAX_TRIES = 5, GATE_LOCK_MS = 30000;
+function gateLockedUntil() { return Number(sessionStorage.getItem("ubg.gateLock") || 0); }
 async function tryUnlock() {
   const input = $("#gateInput");
+  const now = Date.now();
+  if (now < gateLockedUntil()) {
+    input.value = "";
+    $("#gateErr").textContent = `Too many tries — wait ${Math.ceil((gateLockedUntil() - now) / 1000)}s.`;
+    return;
+  }
   const hash = await sha256(GATE_SALT + input.value);
   input.value = "";                                        // never persisted or autofilled
   if (hash === store.get(LS.gateHash, DEFAULT_GATE_HASH)) {
+    sessionStorage.removeItem("ubg.gateTries");
     sessionStorage.setItem("ubg.unlocked", "1");
     $("#gate").classList.add("hidden");
     startApp();
   } else {
-    $("#gateErr").textContent = "Wrong key.";
-    setTimeout(() => ($("#gateErr").textContent = ""), 2200);
+    const tries = Number(sessionStorage.getItem("ubg.gateTries") || 0) + 1;
+    sessionStorage.setItem("ubg.gateTries", String(tries));
+    if (tries >= GATE_MAX_TRIES) {
+      sessionStorage.setItem("ubg.gateLock", String(now + GATE_LOCK_MS));
+      sessionStorage.removeItem("ubg.gateTries");
+      $("#gateErr").textContent = "Too many tries — locked for 30s.";
+    } else {
+      $("#gateErr").textContent = "Wrong key.";
+    }
+    setTimeout(() => ($("#gateErr").textContent = ""), 2600);
   }
 }
 
@@ -113,7 +138,7 @@ async function tryUnlock() {
 function applyCloak() {
   const c = CLOAKS[store.get(LS.cloak, "none")] || CLOAKS.none;
   document.title = c.title;
-  $("#favicon").href = c.icon;
+  $("#favicon").href = res(c.icon);
 }
 function openBlank(url) {
   const win = window.open("about:blank", "_blank");
@@ -122,7 +147,7 @@ function openBlank(url) {
   doc.write(
     '<!DOCTYPE html><html><head><title>' + document.title + '</title>' +
     '<meta name="referrer" content="no-referrer">' +
-    '<link rel="icon" href="' + location.origin + "/" + ($("#favicon").getAttribute("href")) + '">' +
+    '<link rel="icon" href="' + $("#favicon").href + '">' +
     '<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{border:0;width:100%;height:100%}</style>' +
     "</head><body><iframe src=\"" + url + '" allowfullscreen referrerpolicy="no-referrer"></iframe></body></html>'
   );
@@ -133,6 +158,11 @@ function panic() {
   sessionStorage.removeItem("ubg.unlocked");
   try { $("#playerFrame").src = "about:blank"; } catch {}
   location.replace(site);
+}
+function proxiedUrl(url) {
+  const backend = (store.get(LS.proxyBackend, "") || "").trim();
+  if (!backend) return url;
+  return backend.replace(/\/+$/, "") + "/?url=" + encodeURIComponent(url);
 }
 function normalizeUrl(v) {
   const s = v.trim();
@@ -277,9 +307,9 @@ function tile(g) {
   el.className = "tile";
   const img = document.createElement("img");
   img.loading = "lazy";
-  img.src = g.image;
+  img.src = g.image || letterTile(g.name);
   img.alt = g.name;
-  img.addEventListener("error", () => { img.src = "assets/media/favicon/default.png"; });
+  img.addEventListener("error", () => { img.src = letterTile(g.name); });
   const name = document.createElement("div");
   name.className = "name";
   name.textContent = g.name;
@@ -290,6 +320,21 @@ function tile(g) {
   el.append(img, name, star);
   el.addEventListener("click", () => play(g));
   return el;
+}
+const TILE_HUES = [258, 16, 160, 336, 208, 44, 120, 288];
+function letterTile(name) {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const hue = TILE_HUES[h % TILE_HUES.length];
+  const initials = name.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120">` +
+    `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">` +
+    `<stop offset="0" stop-color="hsl(${hue},70%,42%)"/><stop offset="1" stop-color="hsl(${(hue + 50) % 360},72%,30%)"/>` +
+    `</linearGradient></defs><rect width="160" height="120" fill="url(#g)"/>` +
+    `<text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" ` +
+    `font-family="system-ui,sans-serif" font-weight="800" font-size="44" fill="rgba(255,255,255,.92)">${initials}</text></svg>`;
+  return "data:image/svg+xml," + encodeURIComponent(svg);
 }
 function visibleGames() {
   const term = searchTerm.toLowerCase();
@@ -316,10 +361,10 @@ function renderGrids() {
 function play(g) {
   saves.recents[g.name] = Date.now();
   persistSaves();
-  if (store.get(LS.abCloak, false)) { openBlank(g.link); return; }
+  if (store.get(LS.abCloak, false)) { openBlank(res(g.link)); return; }
   current = g;
   $("#playerTitle").textContent = g.name;
-  $("#playerFrame").src = g.link;
+  $("#playerFrame").src = res(g.link);
   updatePlayerFav();
   $("#player").classList.remove("hidden");
 }
@@ -361,6 +406,13 @@ function initSettings() {
     pt.checked ? particles.on() : particles.off();
   });
 
+  const lt = $("#loaderText");
+  lt.value = store.get(LS.loaderText, "");
+  lt.addEventListener("change", () => store.set(LS.loaderText, lt.value.trim()));
+  const ltips = $("#loaderTips");
+  ltips.checked = store.get(LS.loaderTips, true);
+  ltips.addEventListener("change", () => store.set(LS.loaderTips, ltips.checked));
+
   $("#saveKey").addEventListener("click", async () => {
     const v = $("#newKey").value;
     if (v.length < 4) { $("#keyMsg").textContent = "Use at least 4 characters."; return; }
@@ -382,15 +434,23 @@ function wire() {
 
   $("#playerBack").addEventListener("click", closePlayer);
   $("#playerFav").addEventListener("click", () => current && toggleFav(current));
-  $("#playerAB").addEventListener("click", () => current && openBlank(current.link));
+  $("#playerAB").addEventListener("click", () => current && openBlank(res(current.link)));
   $("#playerFull").addEventListener("click", () => $("#playerFrame").requestFullscreen?.());
 
   $("#proxyGo").addEventListener("click", () => {
     const url = normalizeUrl($("#proxyUrl").value);
-    if (url) openBlank(url);
+    if (url) openBlank(proxiedUrl(url));
   });
   $("#proxyUrl").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#proxyGo").click(); });
-  $$("[data-q]").forEach((b) => b.addEventListener("click", () => openBlank(b.dataset.q)));
+  $$("[data-q]").forEach((b) => b.addEventListener("click", () => openBlank(proxiedUrl(b.dataset.q))));
+
+  $("#proxyBackend").value = store.get(LS.proxyBackend, "");
+  $("#proxyBackendSave").addEventListener("click", () => {
+    const v = $("#proxyBackend").value.trim();
+    if (v && !/^https?:\/\//i.test(v)) { $("#proxyBackendMsg").textContent = "Backend must start with http:// or https://"; return; }
+    store.set(LS.proxyBackend, v);
+    $("#proxyBackendMsg").textContent = v ? "Saved — launches now go through your proxy." : "Cleared — launches open sites directly.";
+  });
 
   $("#registerBtn").addEventListener("click", register);
   $("#loginBtn").addEventListener("click", login);
@@ -450,10 +510,14 @@ async function boot() {
   applyCloak();
   applyTheme();
   const loader = runLoader();
-  try {
-    games = await (await fetch("assets/js/games.json", { cache: "no-store" })).json();
-  } catch {
-    games = [];
+  if (Array.isArray(window.UBG_GAMES)) {
+    games = window.UBG_GAMES;
+  } else {
+    try {
+      games = await (await fetch("assets/js/games.json", { cache: "no-store" })).json();
+    } catch {
+      games = [];
+    }
   }
   await loader.finish();
   if (sessionStorage.getItem("ubg.unlocked") === "1") startApp();
