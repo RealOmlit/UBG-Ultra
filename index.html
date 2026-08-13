@@ -71,7 +71,7 @@
   <section id="page-proxy" class="page">
     <div class="page-head"><h1>Proxy Launcher</h1></div>
     <div class="proxy-card">
-      <p class="muted">Opens any site inside a cloaked <code>about:blank</code> window so nothing shows in your history or tab bar. For a full VPN/web-proxy (Ultraviolet/Interstellar style) a backend server is required — ask to deploy one.</p>
+      <p class="muted">Opens any site inside a cloaked <code>about:blank</code> window so nothing shows in your history or tab bar. Set a proxy backend below to route traffic through a web proxy (Ultraviolet/Interstellar style) — otherwise sites open directly.</p>
       <div class="proxy-row">
         <input type="text" id="proxyUrl" placeholder="https://example.com or search terms">
         <button id="proxyGo" class="btn primary">Launch Cloaked</button>
@@ -82,6 +82,13 @@
         <button class="btn ghost" data-q="https://discord.com/app">Discord</button>
         <button class="btn ghost" data-q="https://www.tiktok.com">TikTok</button>
       </div>
+      <h2 style="margin-top:18px">Proxy backend (optional)</h2>
+      <p class="muted">Paste the URL of a hosted web-proxy instance (Interstellar, Ultraviolet, etc.). When set, "Launch Cloaked" opens sites through it so the school network only ever sees the proxy's address.</p>
+      <div class="proxy-row">
+        <input type="text" id="proxyBackend" placeholder="https://your-proxy.example.com">
+        <button id="proxyBackendSave" class="btn primary">Save</button>
+      </div>
+      <p class="muted" id="proxyBackendMsg"></p>
     </div>
   </section>
 
@@ -114,6 +121,12 @@
         <h2>Theme</h2>
         <div class="theme-swatches" id="themeSwatches"></div>
         <label class="row"><input type="checkbox" id="particlesToggle" checked> Animated background</label>
+      </div>
+      <div class="card">
+        <h2>Loading Screen</h2>
+        <p class="muted">Customize the loading screen shown when the site opens.</p>
+        <input type="text" id="loaderText" maxlength="24" placeholder="Custom loader title (default: UBG ULTRA)">
+        <label class="row"><input type="checkbox" id="loaderTips" checked> Show tips on the loading screen</label>
       </div>
       <div class="card">
         <h2>Access Key</h2>

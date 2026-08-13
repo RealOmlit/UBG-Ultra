@@ -16,7 +16,10 @@ const LS = {
   particles: "ubg.particles",
   users: "ubg.users",
   session: "ubg.session",
-  guest: "ubg.saves.guest"
+  guest: "ubg.saves.guest",
+  proxyBackend: "ubg.proxyBackend",
+  loaderText: "ubg.loaderText",
+  loaderTips: "ubg.loaderTips"
 };
 const CLOAKS = {
   none:        { title: "Home", icon: "assets/media/favicon/default.png" },
@@ -72,7 +75,9 @@ let saves = { favorites: [], recents: {} };
 /* ---------------- loading screen ---------------- */
 function runLoader() {
   const fill = $("#loaderFill"), tip = $("#loaderTip");
-  tip.textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
+  const custom = store.get(LS.loaderText, "");
+  if (custom) $(".loader-logo").textContent = custom;
+  tip.textContent = store.get(LS.loaderTips, true) ? TIPS[Math.floor(Math.random() * TIPS.length)] : "";
   let pct = 0;
   const timer = setInterval(() => {
     pct = Math.min(96, pct + 3 + Math.random() * 9);
@@ -95,17 +100,34 @@ function showGate() {
   $("#gate").classList.remove("hidden");
   $("#gateInput").focus();
 }
+const GATE_MAX_TRIES = 5, GATE_LOCK_MS = 30000;
+function gateLockedUntil() { return Number(sessionStorage.getItem("ubg.gateLock") || 0); }
 async function tryUnlock() {
   const input = $("#gateInput");
+  const now = Date.now();
+  if (now < gateLockedUntil()) {
+    input.value = "";
+    $("#gateErr").textContent = `Too many tries — wait ${Math.ceil((gateLockedUntil() - now) / 1000)}s.`;
+    return;
+  }
   const hash = await sha256(GATE_SALT + input.value);
   input.value = "";                                        // never persisted or autofilled
   if (hash === store.get(LS.gateHash, DEFAULT_GATE_HASH)) {
+    sessionStorage.removeItem("ubg.gateTries");
     sessionStorage.setItem("ubg.unlocked", "1");
     $("#gate").classList.add("hidden");
     startApp();
   } else {
-    $("#gateErr").textContent = "Wrong key.";
-    setTimeout(() => ($("#gateErr").textContent = ""), 2200);
+    const tries = Number(sessionStorage.getItem("ubg.gateTries") || 0) + 1;
+    sessionStorage.setItem("ubg.gateTries", String(tries));
+    if (tries >= GATE_MAX_TRIES) {
+      sessionStorage.setItem("ubg.gateLock", String(now + GATE_LOCK_MS));
+      sessionStorage.removeItem("ubg.gateTries");
+      $("#gateErr").textContent = "Too many tries — locked for 30s.";
+    } else {
+      $("#gateErr").textContent = "Wrong key.";
+    }
+    setTimeout(() => ($("#gateErr").textContent = ""), 2600);
   }
 }
 
@@ -133,6 +155,11 @@ function panic() {
   sessionStorage.removeItem("ubg.unlocked");
   try { $("#playerFrame").src = "about:blank"; } catch {}
   location.replace(site);
+}
+function proxiedUrl(url) {
+  const backend = (store.get(LS.proxyBackend, "") || "").trim();
+  if (!backend) return url;
+  return backend.replace(/\/+$/, "") + "/?url=" + encodeURIComponent(url);
 }
 function normalizeUrl(v) {
   const s = v.trim();
@@ -277,9 +304,9 @@ function tile(g) {
   el.className = "tile";
   const img = document.createElement("img");
   img.loading = "lazy";
-  img.src = g.image;
+  img.src = g.image || letterTile(g.name);
   img.alt = g.name;
-  img.addEventListener("error", () => { img.src = "assets/media/favicon/default.png"; });
+  img.addEventListener("error", () => { img.src = letterTile(g.name); });
   const name = document.createElement("div");
   name.className = "name";
   name.textContent = g.name;
@@ -290,6 +317,21 @@ function tile(g) {
   el.append(img, name, star);
   el.addEventListener("click", () => play(g));
   return el;
+}
+const TILE_HUES = [258, 16, 160, 336, 208, 44, 120, 288];
+function letterTile(name) {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const hue = TILE_HUES[h % TILE_HUES.length];
+  const initials = name.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120">` +
+    `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">` +
+    `<stop offset="0" stop-color="hsl(${hue},70%,42%)"/><stop offset="1" stop-color="hsl(${(hue + 50) % 360},72%,30%)"/>` +
+    `</linearGradient></defs><rect width="160" height="120" fill="url(#g)"/>` +
+    `<text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" ` +
+    `font-family="system-ui,sans-serif" font-weight="800" font-size="44" fill="rgba(255,255,255,.92)">${initials}</text></svg>`;
+  return "data:image/svg+xml," + encodeURIComponent(svg);
 }
 function visibleGames() {
   const term = searchTerm.toLowerCase();
@@ -361,6 +403,13 @@ function initSettings() {
     pt.checked ? particles.on() : particles.off();
   });
 
+  const lt = $("#loaderText");
+  lt.value = store.get(LS.loaderText, "");
+  lt.addEventListener("change", () => store.set(LS.loaderText, lt.value.trim()));
+  const ltips = $("#loaderTips");
+  ltips.checked = store.get(LS.loaderTips, true);
+  ltips.addEventListener("change", () => store.set(LS.loaderTips, ltips.checked));
+
   $("#saveKey").addEventListener("click", async () => {
     const v = $("#newKey").value;
     if (v.length < 4) { $("#keyMsg").textContent = "Use at least 4 characters."; return; }
@@ -387,10 +436,18 @@ function wire() {
 
   $("#proxyGo").addEventListener("click", () => {
     const url = normalizeUrl($("#proxyUrl").value);
-    if (url) openBlank(url);
+    if (url) openBlank(proxiedUrl(url));
   });
   $("#proxyUrl").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#proxyGo").click(); });
-  $$("[data-q]").forEach((b) => b.addEventListener("click", () => openBlank(b.dataset.q)));
+  $$("[data-q]").forEach((b) => b.addEventListener("click", () => openBlank(proxiedUrl(b.dataset.q))));
+
+  $("#proxyBackend").value = store.get(LS.proxyBackend, "");
+  $("#proxyBackendSave").addEventListener("click", () => {
+    const v = $("#proxyBackend").value.trim();
+    if (v && !/^https?:\/\//i.test(v)) { $("#proxyBackendMsg").textContent = "Backend must start with https://"; return; }
+    store.set(LS.proxyBackend, v);
+    $("#proxyBackendMsg").textContent = v ? "Saved — launches now go through your proxy." : "Cleared — launches open sites directly.";
+  });
 
   $("#registerBtn").addEventListener("click", register);
   $("#loginBtn").addEventListener("click", login);
