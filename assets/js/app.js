@@ -447,7 +447,7 @@ function wire() {
   $("#proxyBackend").value = store.get(LS.proxyBackend, "");
   $("#proxyBackendSave").addEventListener("click", () => {
     const v = $("#proxyBackend").value.trim();
-    if (v && !/^https?:\/\//i.test(v)) { $("#proxyBackendMsg").textContent = "Backend must start with https://"; return; }
+    if (v && !/^https?:\/\//i.test(v)) { $("#proxyBackendMsg").textContent = "Backend must start with http:// or https://"; return; }
     store.set(LS.proxyBackend, v);
     $("#proxyBackendMsg").textContent = v ? "Saved — launches now go through your proxy." : "Cleared — launches open sites directly.";
   });
