@@ -2,6 +2,9 @@
 (() => {
 "use strict";
 
+const BASE = window.UBG_BASE || "";
+const res = (p) => (/^(https?:|data:|about:)/i.test(p) ? p : BASE + p);
+
 const GATE_SALT = "ubgultra:";
 /* SHA-256 of GATE_SALT + default key ("ultra-2026"). Only the hash ships, so the
    key itself is never present in source and can't be indexed by search engines. */
@@ -135,7 +138,7 @@ async function tryUnlock() {
 function applyCloak() {
   const c = CLOAKS[store.get(LS.cloak, "none")] || CLOAKS.none;
   document.title = c.title;
-  $("#favicon").href = c.icon;
+  $("#favicon").href = res(c.icon);
 }
 function openBlank(url) {
   const win = window.open("about:blank", "_blank");
@@ -144,7 +147,7 @@ function openBlank(url) {
   doc.write(
     '<!DOCTYPE html><html><head><title>' + document.title + '</title>' +
     '<meta name="referrer" content="no-referrer">' +
-    '<link rel="icon" href="' + location.origin + "/" + ($("#favicon").getAttribute("href")) + '">' +
+    '<link rel="icon" href="' + $("#favicon").href + '">' +
     '<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{border:0;width:100%;height:100%}</style>' +
     "</head><body><iframe src=\"" + url + '" allowfullscreen referrerpolicy="no-referrer"></iframe></body></html>'
   );
@@ -358,10 +361,10 @@ function renderGrids() {
 function play(g) {
   saves.recents[g.name] = Date.now();
   persistSaves();
-  if (store.get(LS.abCloak, false)) { openBlank(g.link); return; }
+  if (store.get(LS.abCloak, false)) { openBlank(res(g.link)); return; }
   current = g;
   $("#playerTitle").textContent = g.name;
-  $("#playerFrame").src = g.link;
+  $("#playerFrame").src = res(g.link);
   updatePlayerFav();
   $("#player").classList.remove("hidden");
 }
@@ -431,7 +434,7 @@ function wire() {
 
   $("#playerBack").addEventListener("click", closePlayer);
   $("#playerFav").addEventListener("click", () => current && toggleFav(current));
-  $("#playerAB").addEventListener("click", () => current && openBlank(current.link));
+  $("#playerAB").addEventListener("click", () => current && openBlank(res(current.link)));
   $("#playerFull").addEventListener("click", () => $("#playerFrame").requestFullscreen?.());
 
   $("#proxyGo").addEventListener("click", () => {
@@ -507,10 +510,14 @@ async function boot() {
   applyCloak();
   applyTheme();
   const loader = runLoader();
-  try {
-    games = await (await fetch("assets/js/games.json", { cache: "no-store" })).json();
-  } catch {
-    games = [];
+  if (Array.isArray(window.UBG_GAMES)) {
+    games = window.UBG_GAMES;
+  } else {
+    try {
+      games = await (await fetch("assets/js/games.json", { cache: "no-store" })).json();
+    } catch {
+      games = [];
+    }
   }
   await loader.finish();
   if (sessionStorage.getItem("ubg.unlocked") === "1") startApp();
